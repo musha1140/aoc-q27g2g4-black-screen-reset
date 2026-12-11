@@ -19,7 +19,7 @@ All of these are true:
 
 1. [Download the ZIP](https://github.com/musha1140/aoc-q27g2g4-black-screen-reset/archive/refs/heads/main.zip).
 2. Right-click it in Windows and choose **Extract All**. Open the extracted folder.
-3. Double-click **`Q27-reset.cmd`**. If Windows warns that the file came from the internet, choose to run it. It is a plain text file; open it in Notepad first if you want to read what it does.
+3. Double-click **`Q27-reset.cmd`**. Windows may warn you because the file came from the internet. On a blue "Windows protected your PC" box, click **More info**, then **Run anyway**. On an "Open File - Security Warning" box, click **Run**. It is a plain text file; open it in Notepad first if you want to read what it does.
 4. **Hands off the monitor.** Wait about 90 seconds while the window counts down.
 5. The window asks whether the picture is back. Type Y or N.
 
@@ -49,7 +49,7 @@ Q27-reset.cmd -Action Button -Match AOC2402
 
 - Run it once more.
 - Answer N when it asks, and it offers the **button reset**: it pauses the signal for 30 seconds while you press the monitor's power button off, count to three, and on.
-- When you can see the monitor's menu, check two settings: **Input Select must be DP, not Auto** (on Auto it can wander to an empty HDMI input and stay there), and **DDC/CI must be on** (Extra > DDC/CI).
+- When you can see the monitor's menu, check two settings: **Input Select must be DP, not Auto** (on Auto it can wander to an empty HDMI input and stay there), and **DDC/CI must be on** (in the monitor's menu, usually under Extra).
 - Last resort, the method that always worked: Windows Settings > System > Display > select the monitor > "Disconnect this display"; pull the monitor's power plug and put it back; wait 10 seconds; "Extend desktop to this display".
 
 ### What it does to your PC and monitor
@@ -59,7 +59,7 @@ Q27-reset.cmd -Action Button -Match AOC2402
 3. Sends the picture again (the same as "Extend desktop to this display"), with your layout put back exactly as it was.
 4. Sends the monitor the standard "wake" command.
 
-It talks to one monitor only. Your other monitors are listed but never sent anything. It writes a log file next to itself and nothing else.
+It talks to one monitor only. Your other monitors are listed but never sent anything. It writes two small files next to itself, a log and a copy of your display layout, and nothing else.
 
 ### How sure is this?
 
