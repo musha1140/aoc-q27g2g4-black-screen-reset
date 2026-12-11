@@ -1,12 +1,83 @@
-# AOC Q27G2G4: black screen with white power light on DisplayPort
+# AOC Q27G2G4 black screen on DisplayPort (white power light, no menu): a hands-free reset
 
-**Reproduction, a hands-free reset in one file, and the evidence behind it**
+**Your monitor is probably not broken. Do not buy another one yet.**
+
+This is for an AOC monitor on DisplayPort that goes black and stays black after a PC restart, a Windows or graphics driver update, a power-saving change, or a press of its own power button. One file, `Q27-reset.cmd`, brings the picture back in about 90 seconds without touching the monitor.
+
+Found and tested on an **AOC Q27G2G4**. An earlier version of the reset, which needs one press of the monitor's power button, was also used by the owner on an **AOC 24G2W1G4**. Other AOC models are untested: please try it and report back.
+
+## Is this your problem?
+
+All of these are true:
+
+- The screen is black, but the monitor's **power light is white**, as if it were on.
+- The monitor's **own menu does not open** when you press its buttons.
+- Windows still lists the monitor as connected and working. Nothing shows an error.
+- Until now the only thing that brought it back was pulling the monitor's power plug.
+
+## Fix it in 90 seconds
+
+1. [Download the ZIP](https://github.com/musha1140/aoc-q27g2g4-black-screen-reset/archive/refs/heads/main.zip).
+2. Right-click it in Windows and choose **Extract All**. Open the extracted folder.
+3. Double-click **`Q27-reset.cmd`**. If Windows warns that the file came from the internet, choose to run it. It is a plain text file; open it in Notepad first if you want to read what it does.
+4. **Hands off the monitor.** Wait about 90 seconds while the window counts down.
+5. The window asks whether the picture is back. Type Y or N.
+
+You need Windows 10 or 11 (tested on Windows 11) and the monitor on DisplayPort. It installs nothing and needs no administrator rights. A second screen helps, so you can read the window while the monitor is black.
+
+### If your monitor is not a Q27G2G4
+
+The file looks for a monitor whose Windows device ID contains `AOC2702`. For another model, open a PowerShell or Command Prompt window in the extracted folder and run:
+
+```
+Q27-reset.cmd -Action Show
+```
+
+It lists every display with its device ID (for example `AOC2402` for the 24G2W1G4) and changes nothing. Check that exactly one display matches the ID you pick, then run the reset for it:
+
+```
+Q27-reset.cmd -Match AOC2402
+```
+
+The hands-free reset has only been tried on the Q27G2G4. If it does not work on your model, use the button version, which the owner has also used on the AOC2402:
+
+```
+Q27-reset.cmd -Action Button -Match AOC2402
+```
+
+### If the picture does not come back
+
+- Run it once more.
+- Answer N when it asks, and it offers the **button reset**: it pauses the signal for 30 seconds while you press the monitor's power button off, count to three, and on.
+- When you can see the monitor's menu, check two settings: **Input Select must be DP, not Auto** (on Auto it can wander to an empty HDMI input and stay there), and **DDC/CI must be on** (Extra > DDC/CI).
+- Last resort, the method that always worked: Windows Settings > System > Display > select the monitor > "Disconnect this display"; pull the monitor's power plug and put it back; wait 10 seconds; "Extend desktop to this display".
+
+### What it does to your PC and monitor
+
+1. Sends the monitor the standard "sleep" command over the monitor control channel (DDC/CI).
+2. Pauses the picture signal to that one monitor for 30 seconds (the same as "Disconnect this display").
+3. Sends the picture again (the same as "Extend desktop to this display"), with your layout put back exactly as it was.
+4. Sends the monitor the standard "wake" command.
+
+It talks to one monitor only. Your other monitors are listed but never sent anything. It writes a log file next to itself and nothing else.
+
+### How sure is this?
+
+Honest numbers, from one monitor and one PC (NVIDIA RTX 5070, Windows 11):
+
+- **Hands-free reset:** brought the picture back 1 time out of 1 from a real hang (2026-12-10), on a day when the button reset had been run twice without clearing it.
+- **Button reset:** worked 2 times out of 2 on 2026-11-11, and once more after a PC restart.
+- It is a **reset, not a cure**. The hang still happens; this gets the picture back in 90 seconds without reaching behind the desk.
+
+**Tell us how it went.** [Open an issue](https://github.com/musha1140/aoc-q27g2g4-black-screen-reset/issues) with your monitor model, your graphics card, and whether it worked. Results from other AOC models, AMD and Intel graphics, and laptops are exactly what is missing.
+
+---
+
+# The evidence
 
 Written 2026-11-11 and updated 2026-12-10, from tests on one monitor and one PC. Everything under "Observed" was seen on that hardware on those days. Everything under "Interpretation" is a working explanation that has not been proven.
 
-**Short version:** double-click `Q27-reset.cmd`, keep your hands off the monitor, and wait about a minute and a half.
-
----
+**Owner's update after first publishing:** the owner restarted the PC. The monitor went black, and the script and power-button steps restored the picture. This is one additional observation on the same setup, not a prevention test.
 
 ## 1. Summary
 
@@ -58,7 +129,7 @@ The readings are the same hung and working, so a script cannot use them to see t
 Result: hung state. Observed 3 times out of 3 on 2026-11-11 (15:50, 16:20, and about 16:32 with Process Lasso stopped).
 
 **Method B:** restart the PC.
-Result: hung state. Reported by the owner as happening on every restart; not separately timed in these tests.
+Result: hung state. Reported by the owner as happening on every restart; not separately timed in the original tests. After publication, the owner restarted once and recovered the picture using the script and power-button steps.
 
 ## 5. How to recover
 
@@ -74,7 +145,7 @@ Double-click `Q27-reset.cmd`. Do not touch the monitor. The script does this:
 Observed:
 
 - **2026-12-10, 15:13 to 15:15, monitor hung, 59.95 Hz.** The four steps were sent one at a time with these waits (sleep 15:13:22, signal off 15:13:44, signal on 15:14:18, wake 15:14:52). **Picture back**, with the owner watching. The button reset (5b) had been run twice that afternoon without bringing it back.
-- **2026-12-10, 15:49 to 15:51, the script itself, end to end, 143.91 Hz.** Every step was accepted (all result codes 0), the monitor reported "sleep" and then "on", and the layout was unchanged at the end. Whether a picture was showing before and after this run was not confirmed by eye at the time of writing.
+- **2026-12-10, 15:49 to 15:51, the script itself, end to end, 143.91 Hz.** Every step was accepted (all result codes 0), the monitor reported "sleep" and then "on", and the layout was unchanged at the end. The owner confirmed afterwards that the monitor was showing a picture at 144 Hz. Whether it had been hung before this run is not known, so this run shows the script is safe to run at 144 Hz, not that it clears a hang there.
 
 That is **one confirmed recovery**. The waits are the ones from that run; shorter waits have not been tried.
 
@@ -94,7 +165,7 @@ If the monitor does not answer on its control channel at all, the script falls b
 3. Count to three and press it **on**.
 4. Make the PC send a signal again: "Extend desktop to this display" (the script does this after 30 seconds).
 
-Result: picture returns. Observed 2 times out of 2 using the script on 2026-11-11 (16:23 to 16:24, and 16:33 to 16:34). On 2026-12-10 it was run twice and the monitor was still hung afterwards (see the table below). The Windows Settings route for step 1 and 4 uses the same Windows function as the script, but has not yet been tested together with the button.
+Result: picture returns. Observed 2 times out of 2 using the script on 2026-11-11 (16:23 to 16:24, and 16:33 to 16:34), and once more by the owner after a PC restart. On 2026-12-10 it was run twice and the monitor was still hung afterwards (see the table below). The Windows Settings route for step 1 and 4 uses the same Windows function as the script, but has not yet been tested together with the button.
 
 ### 5c. Original reset (owner's method, used for weeks)
 
@@ -154,8 +225,9 @@ Two details worth noting:
 | 15:13:22 | **Sleep command** | Monitor reports "sleep". Windows logs no drop | |
 | 15:13:44 to 15:14:18 | Signal off for 34 s, then on | Result codes 0 | Monitor still reports "sleep" at 15:14:26 and 15:14:35 |
 | 15:14:52 | **Wake command** | Kernel-PnP event 1010 at 15:14:53, monitor present again at once | **Picture back** (owner, 15:15) |
-| 15:45 to 15:46 | 24G2W1G4 and Q27G2G4 changed from 60 Hz to 144 Hz | Signal figures 144.00 Hz and 143.91 Hz; the Q27 itself measures 144.30 Hz | Not confirmed by eye |
-| 15:49:36 to 15:51:19 | `Q27-reset.cmd` end to end, at 144 Hz | All result codes 0; monitor reports "sleep", then "on" | Not confirmed by eye |
+| 15:45 to 15:46 | 24G2W1G4 and Q27G2G4 changed from 60 Hz to 144 Hz | Signal figures 144.00 Hz and 143.91 Hz; the Q27 itself measures 144.30 Hz | |
+| 15:49:36 to 15:51:19 | `Q27-reset.cmd` end to end, at 144 Hz | All result codes 0; monitor reports "sleep", then "on" | Picture showing (owner, 18:08). State before the run not known |
+| 18:08 | ARZOPA changed from 60 Hz to 144 Hz | Signal figure 144.00 Hz | All three monitors at 144 Hz |
 
 ## 7. Interpretation (not proven)
 
@@ -222,14 +294,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File q27-path.ps1 -Action Cycle -
 | `On` | Puts back the exact layout saved by `Off`. Also puts back a layout saved by `Q27-reset.cmd`, if that was closed in the middle of a run |
 | `Cycle -Seconds N` | `Off`, wait N seconds, `On` |
 
-- `-Match` chooses the monitor by a piece of its device ID. The default is `AOC2702`.
+- `-Match` chooses the monitor by a piece of its device ID. The default is `AOC2702`. It takes the first display that matches, so check with `Show` that only the intended one does.
+- For the 24G2W1G4: `powershell -NoProfile -ExecutionPolicy Bypass -File .\q27-path.ps1 -Action Cycle -Seconds 30 -Match AOC2402`. After the output reports a successful `OFF` (result code 0), turn that monitor off, count to three, and turn it on. If `OFF` is refused or no display matches, nothing was disconnected; do not go on with the button steps. The owner confirms this has been used on the AOC2402.
 - The saved layout file is only valid until the next PC restart.
 
 ## 10. Still open
 
 1. **Prevention.** The reset recovers the monitor; it does not stop the hang happening. The aim is for the PC to hold back its signal automatically whenever the monitor is starting.
 2. More runs of the hands-free reset from the hung state, including at 144 Hz, and with shorter waits.
-3. The PC-restart case, step by step.
+3. The PC-restart hang, step by step: the button reset worked after a restart, but the cause of the hang was not traced.
 4. The input check, with the monitor really listening to an HDMI input.
 5. Button test with the Razer services stopped. (Done for Process Lasso: it still hangs.)
 6. An older graphics driver, and DP Capability 1.1, as comparisons.
@@ -238,7 +311,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File q27-path.ps1 -Action Cycle -
 
 ## Status (2026-12-10)
 
-This is a **reset, not a cure**. The hang still happens. The hands-free reset brought the picture back **once**, on the hardware in section 2, from a hang that the button reset had not cleared that day. The script that packages it has run end to end without error; its result on a hung monitor at 144 Hz has not been seen yet.
+This is a **reset, not a cure**. The hang still happens. The hands-free reset brought the picture back **once**, on the hardware in section 2, from a hang that the button reset had not cleared that day. The script that packages it has run end to end without error, and the monitor showed a picture afterwards; its result on a monitor that is hung at 144 Hz has not been seen yet. The older button reset worked twice in the original tests and once after a later PC restart.
 
 ## Contributing
 
