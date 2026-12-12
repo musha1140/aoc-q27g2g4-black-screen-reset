@@ -13,6 +13,7 @@ param(
     [int]$SleepSeconds = 20,      # monitor asleep while the PC still sends the picture
     [int]$GapSeconds = 30,        # the PC sends no picture
     [int]$SettleSeconds = 30,     # the PC sends the picture again, monitor still asleep
+    [switch]$KeepHz,              # do not temporarily drop >60 Hz displays to 60 Hz before resetting
     [switch]$NoAsk                # do not ask "is the picture back?" (for unattended runs)
 )
 # Q27-reset.cmd : ONE FILE. Double-click it.
@@ -22,6 +23,8 @@ param(
 #
 #   Fix    (default) hands-free reset:
 #            0. if the monitor is connected but not part of the desktop, extend the desktop to it
+#            0. disable Windows Auto Color Management (ACM) on this monitor if enabled
+#            0. if driven above 60 Hz (e.g. 144 Hz), drop to 60 Hz for the reset (offers to restore after)
 #            0. if the monitor is listening to the wrong input, switch it to the one Windows drives
 #            1. tell the monitor to sleep            (monitor control channel, DDC/CI)
 #            2. the PC stops sending the picture     (same as "Disconnect this display")
@@ -29,10 +32,10 @@ param(
 #            4. tell the monitor to wake
 #          If the monitor does not answer on its control channel, it falls back to Button.
 #   Button the older reset: a signal gap during which YOU press the monitor's power button off and on.
-#   Show   look only. Lists the displays, the monitor's own input and power state, and the PC state.
+#   Show   look only. Lists the displays, ACM/color state, DDC/CI input/power/frequencies, and PC state.
 #
 # Every run writes Q27-reset.log next to this file, including the Windows build, graphics driver,
-# power plan and last update, and says which of those CHANGED since the previous run.
+# power plan, last update, boot time, ACM state and refresh rate, and says which CHANGED since last run.
 # Needs no administrator rights and installs nothing. Windows PowerShell 5.1.
 $ErrorActionPreference = 'Stop'
 
@@ -65,12 +68,36 @@ public static class Q27Tool {
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string monitorFriendlyDeviceName;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string monitorDevicePath;
     }
+    [StructLayout(LayoutKind.Sequential)] public struct GET_ADVANCED_COLOR_INFO_2 {
+        public uint type; public uint size; public LUID adapterId; public uint id;
+        public uint value; public uint colorEncoding; public uint bitsPerColorChannel; public uint activeColorMode;
+    }
+    [StructLayout(LayoutKind.Sequential)] public struct SET_COLOR_STATE {
+        public uint type; public uint size; public LUID adapterId; public uint id;
+        public uint value;
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct DEVMODE {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public ushort dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+        public uint dmFields;
+        public int dmPositionX, dmPositionY;
+        public uint dmDisplayOrientation, dmDisplayFixedOutput;
+        public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public ushort dmLogPixels;
+        public uint dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+        public uint dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+    }
 
     [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags, out uint numPaths, out uint numModes);
     [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags, ref uint numPaths, [In, Out] PATH_INFO[] paths, ref uint numModes, [In, Out] MODE_INFO[] modes, IntPtr topologyId);
     [DllImport("user32.dll")] static extern int SetDisplayConfig(uint numPaths, [In] PATH_INFO[] paths, uint numModes, [In] MODE_INFO[] modes, uint flags);
     [DllImport("user32.dll", EntryPoint = "SetDisplayConfig")] static extern int SetDisplayConfigNoList(uint numPaths, IntPtr paths, uint numModes, IntPtr modes, uint flags);
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref TARGET_DEVICE_NAME req);
+    [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref GET_ADVANCED_COLOR_INFO_2 req);
+    [DllImport("user32.dll")] static extern int DisplayConfigSetDeviceInfo(ref SET_COLOR_STATE req);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsEx(string dev, int modeNum, ref DEVMODE dm, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsEx(string dev, ref DEVMODE dm, IntPtr hwnd, uint flags, IntPtr lparam);
 
     const uint QDC_ONLY_ACTIVE_PATHS = 2;
     const uint SDC_TOPOLOGY_EXTEND = 0x4, SDC_USE_SUPPLIED = 0x20, SDC_APPLY = 0x80, SDC_SAVE = 0x200, SDC_ALLOW_CHANGES = 0x400;
@@ -114,6 +141,47 @@ public static class Q27Tool {
         return -1;
     }
     public static uint Technology(PATH_INFO[] paths, int idx) { return paths[idx].targetInfo.outputTechnology; }
+    public static int GetColorInfo(PATH_INFO p, out uint val, out uint activeMode, out uint bpc) {
+        GET_ADVANCED_COLOR_INFO_2 c = new GET_ADVANCED_COLOR_INFO_2();
+        c.type = 15; c.size = (uint)Marshal.SizeOf(typeof(GET_ADVANCED_COLOR_INFO_2));
+        c.adapterId = p.targetInfo.adapterId; c.id = p.targetInfo.id;
+        int r = DisplayConfigGetDeviceInfo(ref c);
+        val = c.value; activeMode = c.activeColorMode; bpc = c.bitsPerColorChannel;
+        return r;
+    }
+    public static int DisableAcm(PATH_INFO p) {
+        SET_COLOR_STATE s = new SET_COLOR_STATE();
+        s.type = 17; s.size = (uint)Marshal.SizeOf(typeof(SET_COLOR_STATE));
+        s.adapterId = p.targetInfo.adapterId; s.id = p.targetInfo.id; s.value = 0;
+        return DisplayConfigSetDeviceInfo(ref s);
+    }
+    public static string FindGdiDevice(string match) {
+        string found = ""; int count = 0;
+        MonitorEnumProc cb = delegate(IntPtr hMon, IntPtr hdc, ref RECT rc, IntPtr data) {
+            MONITORINFOEX mi = new MONITORINFOEX(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFOEX));
+            if (GetMonitorInfo(hMon, ref mi)) {
+                DISPLAY_DEVICE dd = new DISPLAY_DEVICE(); dd.cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE));
+                if (EnumDisplayDevices(mi.szDevice, 0, ref dd, 1) && dd.DeviceID.IndexOf(match, StringComparison.OrdinalIgnoreCase) >= 0) { found = mi.szDevice; count++; }
+            }
+            return true;
+        };
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, cb, IntPtr.Zero);
+        GC.KeepAlive(cb);
+        return count == 1 ? found : "";
+    }
+    public static uint GetRefreshHz(string dev) {
+        if (string.IsNullOrEmpty(dev)) return 0;
+        DEVMODE dm = new DEVMODE(); dm.dmSize = (ushort)Marshal.SizeOf(typeof(DEVMODE));
+        return EnumDisplaySettingsEx(dev, -1, ref dm, 0) ? dm.dmDisplayFrequency : 0;
+    }
+    public static int SetRefreshHz(string dev, uint hz) {
+        if (string.IsNullOrEmpty(dev)) return -1;
+        DEVMODE dm = new DEVMODE(); dm.dmSize = (ushort)Marshal.SizeOf(typeof(DEVMODE));
+        if (!EnumDisplaySettingsEx(dev, -1, ref dm, 0)) return -2;
+        dm.dmDisplayFrequency = hz;
+        dm.dmFields = 0x00400000 | 0x00080000 | 0x00100000 | 0x00000020; // FREQUENCY | PELSWIDTH | PELSHEIGHT | POSITION
+        return ChangeDisplaySettingsEx(dev, ref dm, IntPtr.Zero, 1, IntPtr.Zero); // CDS_UPDATEREGISTRY
+    }
     // stop driving one monitor. Not stored as Windows' remembered layout.
     public static int Off(PATH_INFO[] paths, MODE_INFO[] modes, int idx) {
         PATH_INFO[] p2 = (PATH_INFO[])paths.Clone();
@@ -191,12 +259,16 @@ public static class Q27Tool {
     }
     // current value of one monitor setting, or -1 when the monitor does not answer
     public static long VcpRead(IntPtr hMon, byte code) {
+        uint cur, max;
+        return VcpReadFull(hMon, code, out cur, out max) ? (long)(cur & 0xFFFF) : -1;
+    }
+    public static bool VcpReadFull(IntPtr hMon, byte code, out uint cur, out uint max) {
+        cur = 0; max = 0;
         PHYSICAL_MONITOR[] pm; uint n;
-        if (!Open(hMon, out pm, out n)) return -1;
+        if (!Open(hMon, out pm, out n)) return false;
         try {
-            uint t, cur, max;
-            if (!GetVCPFeatureAndVCPFeatureReply(pm[0].hPhysicalMonitor, code, out t, out cur, out max)) return -1;
-            return cur & 0xFFFF;
+            uint t;
+            return GetVCPFeatureAndVCPFeatureReply(pm[0].hPhysicalMonitor, code, out t, out cur, out max);
         } finally { DestroyPhysicalMonitors(n, pm); }
     }
     public static bool VcpWrite(IntPtr hMon, byte code, uint val) {
@@ -250,6 +322,32 @@ function DdcWrite([int]$code, [int]$value) {
     }
     return $false
 }
+function DdcReadFull([int]$code) {
+    for ($i = 0; $i -lt 3; $i++) {
+        $h = [Q27Tool]::FindMonitor($Match)
+        if ($h -ne [IntPtr]::Zero) {
+            [uint32]$cur = 0; [uint32]$max = 0
+            if ([Q27Tool]::VcpReadFull($h, [byte]$code, [ref]$cur, [ref]$max)) { return @{ ok = $true; cur = $cur; max = $max } }
+        }
+        Start-Sleep -Milliseconds 400
+    }
+    return @{ ok = $false; cur = 0; max = 0 }
+}
+function ColorInfo($l, [int]$idx) {
+    if ($idx -lt 0) { return @{ ok = $false; label = 'none'; val = 0; mode = 0; bpc = 0 } }
+    [uint32]$val = 0; [uint32]$mode = 0; [uint32]$bpc = 0
+    $r = [Q27Tool]::GetColorInfo($l.paths[$idx], [ref]$val, [ref]$mode, [ref]$bpc)
+    if ($r -ne 0) { return @{ ok = $false; label = 'unsupported'; val = 0; mode = 0; bpc = 0 } }
+    $modeName = switch ($mode) { 0 { 'SDR' } 1 { 'ACM' } 2 { 'HDR' } default { "mode-$mode" } }
+    return @{ ok = $true; label = ('{0} ({1}bpc, flags=0x{2:X})' -f $modeName, $bpc, $val); modeName = $modeName; val = $val; mode = $mode; bpc = $bpc }
+}
+function DdcFreqText {
+    $vf = DdcReadFull 0xAE
+    $hf = DdcReadFull 0xAC
+    $vs = if ($vf.ok) { ('{0:0.00} Hz' -f ($vf.cur / 100.0)) } else { 'no answer' }
+    $hs = if ($hf.ok) { ('{0} Hz' -f (($hf.max * 65536) + $hf.cur)) } else { 'no answer' }
+    return ('vfreq = {0}, hfreq = {1}' -f $vs, $hs)
+}
 $InputNames = @{ 1 = 'VGA'; 3 = 'DVI'; 15 = 'DisplayPort'; 16 = 'DisplayPort 2'; 17 = 'HDMI 1'; 18 = 'HDMI 2' }
 $PowerNames = @{ 1 = 'on'; 2 = 'standby'; 3 = 'suspend'; 4 = 'sleep'; 5 = 'off' }
 function InputText([int]$v) {
@@ -264,9 +362,9 @@ function PowerText([int]$v) {
     $n = 'unknown'; if ($PowerNames.ContainsKey($k)) { $n = $PowerNames[$k] }
     return ('{0} (0x{1:X2})' -f $n, $k)
 }
-# What the PC looked like at this run. Power-plan switches, Windows updates and driver updates all disturb
-# this monitor, so each run records them and says what changed since the run before.
-function PcStateLine {
+# What the PC looked like at this run. Power-plan switches, Windows updates, driver updates, ACM and
+# refresh-rate changes all disturb this monitor, so each run records them and says what changed.
+function PcStateLine($l, [int]$idx) {
     $parts = @()
     try { $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; $parts += ('windows={0}.{1}' -f $cv.CurrentBuild, $cv.UBR) } catch { $parts += 'windows=?' }
     try {
@@ -282,6 +380,15 @@ function PcStateLine {
         $parts += ('last-update={0} {1}' -f $hf.HotFixID, $hf.InstalledOn.ToString('yyyy-MM-dd'))
     } catch { $parts += 'last-update=?' }
     try { $parts += ('boot=' + (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('yyyy-MM-dd HH:mm')) } catch { $parts += 'boot=?' }
+    try {
+        $ci = ColorInfo $l $idx
+        $parts += ('adv-color=' + $(if ($ci.ok) { $ci.label } else { $ci.label }))
+    } catch { $parts += 'adv-color=?' }
+    try {
+        $dev = [Q27Tool]::FindGdiDevice($Match)
+        $hz = [Q27Tool]::GetRefreshHz($dev)
+        $parts += ('target-hz=' + $(if ($hz -gt 0) { "${hz}Hz" } else { '?' }))
+    } catch { $parts += 'target-hz=?' }
     return ('pc-state | ' + ($parts -join ' | '))
 }
 function ReportChanges([string]$now) {
@@ -346,6 +453,54 @@ function HandsFreeRound {
     }
     ShowLayout $end 'displays Windows is driving at the end:'
 }
+function PrepareForReset {
+    $origHz = 0
+    $l = Layout
+    $i = [Q27Tool]::Find($l.paths, $Match)
+    if ($i -lt 0) { return $origHz }
+
+    # 1. Disable Windows Auto Color Management (ACM) if active on this monitor
+    $ci = ColorInfo $l $i
+    if ($ci.ok -and ($ci.mode -eq 1 -or (($ci.val -band 0x80) -ne 0))) {
+        Say ('step 0: Windows Auto Color Management is ON ({0}); disabling it on this monitor' -f $ci.label)
+        $r = [Q27Tool]::DisableAcm($l.paths[$i])
+        Start-Sleep -Seconds 1
+        $l2 = Layout
+        $ci2 = ColorInfo $l2 ([Q27Tool]::Find($l2.paths, $Match))
+        Say ('   ACM off result code {0} (0 = done); adv-color is now {1}' -f $r, $ci2.label)
+    }
+
+    # 2. Drop >60 Hz displays to 60 Hz for recovery (144 Hz failed 6/6 on 2026-12-11; 60 Hz succeeded)
+    if (-not $KeepHz) {
+        $dev = [Q27Tool]::FindGdiDevice($Match)
+        $hz = [Q27Tool]::GetRefreshHz($dev)
+        if ($hz -gt 65) {
+            $origHz = [int]$hz
+            Say ('step 0: monitor is at {0} Hz; dropping to 60 Hz for the reset (pass -KeepHz to skip)' -f $origHz)
+            $r = [Q27Tool]::SetRefreshHz($dev, 60)
+            Start-Sleep -Seconds 3
+            Say ('   60 Hz switch result code {0} (0 = done); monitor now at {1} Hz' -f $r, [Q27Tool]::GetRefreshHz($dev))
+        }
+    }
+    return $origHz
+}
+function OfferRestoreHz([int]$origHz, $pictureBack) {
+    if ($origHz -le 65) { return }
+    if ($NoAsk) {
+        Say ('   leaving monitor at 60 Hz (unattended run; was {0} Hz before reset)' -f $origHz)
+        return
+    }
+    if ($pictureBack -ne $true) { return }
+    $a = Read-Host ("  Switch refresh rate back to $origHz Hz now (keeping ACM off)? Type Y or N, then Enter")
+    if ($a -match '^\s*[yY]') {
+        $dev = [Q27Tool]::FindGdiDevice($Match)
+        $r = [Q27Tool]::SetRefreshHz($dev, [uint32]$origHz)
+        Start-Sleep -Seconds 2
+        Say ('   restore {0} Hz result code {1} (0 = done); monitor now at {2} Hz' -f $origHz, $r, [Q27Tool]::GetRefreshHz($dev))
+    } else {
+        Say '   keeping monitor at 60 Hz'
+    }
+}
 function ButtonRound {
     $saved = Layout
     SaveLayout $saved
@@ -353,14 +508,15 @@ function ButtonRound {
     if ($i -lt 0) { Say "no driven display matches '$Match'; nothing done"; return }
     Write-Host ''
     Write-Host '  ----------------------------------------------------------'
-    Write-Host "   The PC now stops sending the picture for $GapSeconds seconds."
-    Write-Host '   DO THIS NOW:'
+    Write-Host "   The PC will stop sending the picture for $GapSeconds seconds."
+    Write-Host '   GET READY TO DO THIS AS SOON AS THE COUNTDOWN STARTS:'
     Write-Host '     1. Press the monitor power button OFF'
     Write-Host '     2. Count to three'
     Write-Host '     3. Press the monitor power button ON'
     Write-Host '     4. Hands off'
     Write-Host '  ----------------------------------------------------------'
     Write-Host ''
+    for ($p = 4; $p -gt 0; $p--) { Say "   get ready: stopping picture in $p s..."; Start-Sleep -Seconds 1 }
     Say ('OFF result code {0} (0 = done)' -f [Q27Tool]::Off($saved.paths, $saved.modes, $i))
     Countdown $GapSeconds 'no picture being sent (button off, count to three, on)'
     Say ('ON (saved layout put back) result code {0} (0 = done)' -f [Q27Tool]::Restore($saved.paths, $saved.modes))
@@ -373,17 +529,18 @@ $chk = [Q27Tool]::SizeCheck()
 if ($chk -ne 'ok') { Say "STOP: internal check failed ($chk). Nothing was changed."; exit 2 }
 
 Say ('==== Q27 reset  {0}  action={1}  monitor={2} ====' -f (Get-Date).ToString('yyyy-MM-dd'), $Action, $Match)
-$pc = PcStateLine
+$l = Layout
+$idx = [Q27Tool]::Find($l.paths, $Match)
+$pc = PcStateLine $l $idx
 ReportChanges $pc
 Say $pc
-
-$l = Layout
 ShowLayout $l 'displays Windows is driving now:'
-$idx = [Q27Tool]::Find($l.paths, $Match)
 
 if ($Action -eq 'Show') {
     if ($idx -lt 0) { Say "no driven display matches '$Match'" }
-    else { Say ('the monitor says: input = {0}, power = {1}' -f (InputText (DdcRead 0x60)), (PowerText (DdcRead 0xD6))) }
+    else {
+        Say ('the monitor says: input = {0}, power = {1}, {2}' -f (InputText (DdcRead 0x60)), (PowerText (DdcRead 0xD6)), (DdcFreqText))
+    }
     Say 'look only: nothing was changed'
     exit 0
 }
@@ -400,10 +557,15 @@ if ($idx -lt 0) {
     if ($idx -lt 0) { Say 'The monitor is still not part of the desktop. Stopping here; nothing else was changed.'; exit 1 }
 }
 
+$OrigHz = PrepareForReset
+$l = Layout
+$idx = [Q27Tool]::Find($l.paths, $Match)
+
 if ($Action -eq 'Button') {
     ButtonRound
     $back = AskBack
     if ($null -ne $back) { Say ('RESULT (answer typed by the person at the PC): method = button, picture back = {0}' -f $(if ($back) { 'YES' } else { 'NO' })) }
+    OfferRestoreHz $OrigHz $back
     exit 0
 }
 
@@ -416,9 +578,10 @@ if ($in -lt 0) {
     ButtonRound
     $back = AskBack
     if ($null -ne $back) { Say ('RESULT (answer typed by the person at the PC): method = button, picture back = {0}' -f $(if ($back) { 'YES' } else { 'NO' })) }
+    OfferRestoreHz $OrigHz $back
     exit 0
 }
-Say ('the monitor says: input = {0}, power = {1}' -f (InputText $in), (PowerText (DdcRead 0xD6)))
+Say ('the monitor says: input = {0}, power = {1}, {2}' -f (InputText $in), (PowerText (DdcRead 0xD6)), (DdcFreqText))
 
 # Input check. Windows knows which kind of socket it drives; 10 = DisplayPort. With Input Select on "Auto" the
 # monitor can wander to an HDMI input and stay there.
@@ -432,14 +595,17 @@ if ([Q27Tool]::Technology($l.paths, $idx) -eq 10 -and ($in -band 0xFF) -ne 0x0F)
 HandsFreeRound
 Say 'Hands-free reset finished.'
 $back = AskBack
-if ($null -eq $back) { Say 'Not asked (unattended run). Look at the monitor: no script can see whether the picture is on.'; exit 0 }
+if ($null -eq $back) { Say 'Not asked (unattended run). Look at the monitor: no script can see whether the picture is on.'; OfferRestoreHz $OrigHz $null; exit 0 }
 Say ('RESULT (answer typed by the person at the PC): method = hands-free, picture back = {0}' -f $(if ($back) { 'YES' } else { 'NO' }))
-if (-not $back) {
+if ($back) {
+    OfferRestoreHz $OrigHz $true
+} else {
     $a = Read-Host '  Try the older reset now? It needs you to press the monitor power button. Type Y or N, then Enter'
     if ($a -match '^\s*[yY]') {
         ButtonRound
         $back = AskBack
         Say ('RESULT (answer typed by the person at the PC): method = button, picture back = {0}' -f $(if ($back) { 'YES' } else { 'NO' }))
-        if (-not $back) { Write-Host '  Still black: use the plug-pull method in README.md, section 5c.' }
+        if ($back) { OfferRestoreHz $OrigHz $true }
+        else { Write-Host '  Still black: use the plug-pull method in README.md, section 5c.' }
     }
 }

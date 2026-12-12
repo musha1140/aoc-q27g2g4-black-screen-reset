@@ -65,9 +65,9 @@ It talks to one monitor only. Your other monitors are listed but never sent anyt
 
 Honest numbers, from one monitor and one PC (NVIDIA RTX 5070, Windows 11):
 
-- **Hands-free reset:** brought the picture back 1 time out of 1 from a real hang (2026-12-10), on a day when the button reset had been run twice without clearing it.
-- **Button reset:** worked 2 times out of 2 on 2026-11-11, and once more after a PC restart.
-- It is a **reset, not a cure**. The hang still happens; this gets the picture back in 90 seconds without reaching behind the desk.
+- **Hands-free reset:** brought the picture back 1 time out of 1 at **59.95 Hz** (2026-12-10), on a day when the button reset had been run twice without clearing it. On 2026-12-11 (after Windows Update `KB5143579`, while at **143.91 Hz** with Windows Auto Color Management enabled), it failed **4 times out of 4**.
+- **Button reset:** worked 2 times out of 2 on 2026-11-11 and once more on 2026-11-16 at **59.95 Hz**. Failed 2 times out of 2 on 2026-12-11 at **143.91 Hz** with ACM enabled; picture returned on 2026-12-11 after disabling ACM, dropping back to **59.95 Hz**, and power-cycling.
+- It is a **reset, not a cure**. The hang still happens; if a reset fails at 144 Hz, drop the display to **60 Hz** and turn **Auto Color Management** off in Windows Display Settings first (see the 2026-12-11 diff notes below).
 
 **Tell us how it went.** [Open an issue](https://github.com/musha1140/aoc-q27g2g4-black-screen-reset/issues) with your monitor model, your graphics card, and whether it worked. Results from other AOC models, AMD and Intel graphics, and laptops are exactly what is missing.
 
@@ -229,6 +229,35 @@ Two details worth noting:
 | 15:49:36 to 15:51:19 | `Q27-reset.cmd` end to end, at 144 Hz | All result codes 0; monitor reports "sleep", then "on" | Picture showing (owner, 18:08). State before the run not known |
 | 18:08 | ARZOPA changed from 60 Hz to 144 Hz | Signal figure 144.00 Hz | All three monitors at 144 Hz |
 
+### 2026-12-11 (local time) — after Windows Update `KB5143579` (`26300.10248` → `26300.10251`)
+
+| Time | Action | What was logged | Result |
+|---|---|---|---|
+| 13:22 | PC rebooted after `KB5143579` | `windows=26300.10251`, Q27G2G4 at **143.91 Hz**, Windows Auto Color Management (ACM) **ON** (`AutoColorManagementEnabled=1`, `GET_ADVANCED_COLOR_INFO_2` `val=0xC7`, `activeMode=1`) | Hung |
+| 13:25:08 to 13:26:58 | `Q27-reset.cmd` (`862d7df`) hands-free at 143.91 Hz + ACM ON | All result codes 0; sleep/wake accepted | **NO** |
+| 13:27:15 to 13:27:53 | `Q27-reset.cmd` button fallback at 143.91 Hz + ACM ON | Signal off and on, result codes 0 | **NO** |
+| 22:16 | PC rebooted | Same state: 143.91 Hz + ACM ON | Hung |
+| 22:17:03 to 22:18:47 | `Q27-reset.cmd` hands-free at 143.91 Hz + ACM ON | All result codes 0 | **NO** |
+| 22:24:26 to 22:25:59 | `Q27-reset.cmd` hands-free at 143.91 Hz + ACM ON | Kernel-PnP event 1010 at 22:25:52 (on wake) | **NO** |
+| 22:28:40 to 22:29:23 | `Q27-reset.cmd` button fallback at 143.91 Hz + ACM ON | Signal off 22:28:40, on 22:29:15; Kernel-PnP event 1010 at **22:29:49** (34 s *after* ON) | **NO** |
+| 22:39:37 to 22:41:24 | `Q27-reset.cmd` hands-free at 143.91 Hz + ACM ON | Monitor reported `HDMI 1 (0x11), standby (0x02)`; script switched it to `DisplayPort (0x0F)` over DDC/CI (first exercise of the input check); Kernel-PnP event 1010 at 22:41:16 | Still black |
+| 22:47:15 | Disabled Windows ACM (`SET_WCG_STATE=0`, `val=0x45`, `activeMode=0`) and switched Q27G2G4 from **143.91 Hz → 59.95 Hz** | DDC/CI confirmed 60.00 Hz (`VCP 0xAE=6000`) and 66,629 Hz line rate (`VCP 0xAC`) | Still black right after the mode switch alone (22:48:03) |
+| 22:53:09 | Power-button cycle while Q27G2G4 was at **59.95 Hz + ACM OFF** | Kernel-PnP event 1010 on `UID4357` at 22:53:09 (`q27-path.log` in the prior-release checkout was not written) | **Picture back** (owner confirmed 22:53:30) |
+
+### Diff notes: prior release (`a5bd40d` / `4dd21c4`) vs. hands-free release (`862d7df`) — what was wrong prior
+
+Code diff (`git diff 4dd21c4..862d7df`):
+
+- **`q27-path.ps1`:** **0 lines changed** (byte-for-byte identical between `a5bd40d`, `4dd21c4`, and `862d7df`).
+- **`Q27-reset.cmd`:** Replaced the 23-line batch wrapper calling `q27-path.ps1 -Action Cycle -Seconds 30` with a 460-line self-contained PowerShell script adding DDC/CI (`0x60` input check, `0xD6` sleep/wake), `Extend()`, and `pc-state` logging. Its `SetDisplayConfig` `Off()` and `Restore()` flags (`SDC_USE_SUPPLIED | SDC_APPLY | SDC_ALLOW_CHANGES`, plus `SDC_SAVE` on restore) are identical to `q27-path.ps1`.
+
+What was actually going wrong on 2026-12-11 (observed):
+
+1. **Both scripts save and restore the current refresh rate verbatim — never dropping 144 Hz → 60 Hz.** Every recovery that has ever worked (2026-11-11, 2026-11-16, 2026-12-10, and 2026-12-11 22:53) happened at **59.95 Hz** (~241.5 MHz pixel clock). All 6 failed attempts on 2026-12-11 (4 hands-free + 2 button) restored straight back into **143.91 Hz** (592 MHz pixel clock).
+2. **Windows Auto Color Management (ACM) was enabled on Q27G2G4 and ignored by `Q27-reset.cmd`.** `MonitorDataStore\AOC27021069_01_07E5_6D` had `AutoColorManagementEnabled = 1` (`GET_ADVANCED_COLOR_INFO_2` `activeMode=1`, `0xC7`), whereas the unaffected `24G2W1G4` had `activeMode=0` (SDR). Because ACM was disabled and refresh rate was dropped to 59.95 Hz together at 22:47 before recovery succeeded, **which of the two (or the combination) blocked recovery is not yet isolated.**
+3. **Button-fallback timing difference in `862d7df`:** In `a5bd40d`, the batch wrapper printed the power-button instructions first and PowerShell spent ~2–3 s compiling `Add-Type` before calling `Off()`. In `862d7df`, `Add-Type` is already compiled when `ButtonRound` starts, so `Off()` fires the same millisecond the prompt prints—easy to miss the 30 s window (as seen at 22:28:40 → 22:29:15, where Event 1010 landed at 22:29:49, 34 s after the signal had already resumed).
+4. **Telemetry blind spots in `PcStateLine`:** `Q27-reset.cmd` logged OS build, GPU driver, power plan, hotfix, and boot time, but did not log `AdvColor` / ACM state (`GET_ADVANCED_COLOR_INFO_2`) or DDC/CI measured frequencies (`VCP 0xAE` / `0xAC`), hiding the 144 Hz and ACM state changes.
+
 ## 7. Interpretation (not proven)
 
 The monitor hangs when its start-up coincides with a DisplayPort link that the PC is already driving or immediately re-establishing. If the link is idle while the monitor starts, and is brought up afterwards, the monitor accepts it. This would explain why the button and plug resets need the PC to stop sending a signal *before* the monitor is switched off and on, and why a power off/on alone hangs it again.
@@ -271,6 +300,7 @@ Q27-reset.cmd -Action Button   the button reset (5b)
 | `-SleepSeconds` | Wait after the sleep command. Default 20 |
 | `-GapSeconds` | How long the PC sends no picture. Default 30 |
 | `-SettleSeconds` | Wait after the picture is sent again, before the wake command. Default 30 |
+| `-KeepHz` | Skip temporarily dropping a >60 Hz display to 60 Hz before resetting |
 | `-NoAsk` | Do not ask "is the picture back?" at the end (for unattended runs) |
 
 - It talks to **one** monitor only, the one that matches `-Match`. Other monitors are listed but never sent anything.
@@ -309,9 +339,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File q27-path.ps1 -Action Cycle -
 
 ---
 
-## Status (2026-12-10)
+## Status (2026-12-11)
 
-This is a **reset, not a cure**. The hang still happens. The hands-free reset brought the picture back **once**, on the hardware in section 2, from a hang that the button reset had not cleared that day. The script that packages it has run end to end without error, and the monitor showed a picture afterwards; its result on a monitor that is hung at 144 Hz has not been seen yet. The older button reset worked twice in the original tests and once after a later PC restart.
+This is a **reset, not a cure**. The hang still happens.
+
+- At **59.95 Hz (60 Hz) with ACM off**, every tested recovery method has worked: button reset (2026-11-11 ×2, 2026-11-16), hands-free reset (2026-12-10), and power-button cycle after dropping from 144 Hz + disabling ACM (2026-12-11).
+- At **143.91 Hz (144 Hz) with Windows Auto Color Management enabled** (after `KB5143579`), **0 of 6** resets worked on 2026-12-11 (4 hands-free, 2 button). Which factor—144 Hz, ACM, or `KB5143579`—prevented recovery is not yet isolated. `Q27-reset.cmd` now disables ACM and temporarily drops >60 Hz targets to 60 Hz before resetting (offering to restore the original refresh rate once the picture is back), adds a 4 s prep countdown to `ButtonRound`, and logs ACM/VCP frequency state.
 
 ## Contributing
 
