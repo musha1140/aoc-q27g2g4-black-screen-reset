@@ -1,6 +1,6 @@
 # AOC Q27G2G4 black screen on DisplayPort (white power light, no menu): a hands-free reset
 
-**Your monitor is probably not broken. Do not buy another one yet.**
+**Your monitor is probably not broken. Do not buy another one yet. (OR USE THE ONE TIME FREE REPLACEMENT VIA RESPAWN, WAIT UNTIL YOU DROP IT OR PUNCH IT IN RAGE, AS IS COVERED IN THEIR RE-SPAWN WARRENTY**
 
 This is for an AOC monitor on DisplayPort that goes black and stays black after a PC restart, a Windows or graphics driver update, a power-saving change, or a press of its own power button. One file, `Q27-reset.exe` (or `Q27-reset.cmd`), brings the picture back in about 90 seconds without touching the monitor.
 
