@@ -18,14 +18,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Compile Q27-reset.cs deterministically (.NET Framework 4.8 csc.exe)
+      - name: Compile Q27-reset.cs (.NET Framework 4.8 csc.exe)
         shell: pwsh
         run: |
           $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           if (-not (Test-Path $csc)) {
             throw "csc.exe not found at $csc"
           }
-          & $csc /nologo /deterministic /optimize+ /platform:anycpu /target:exe /out:Q27-reset.exe /r:System.Management.dll Q27-reset.cs
+          & $csc /nologo /debug- /optimize+ /platform:anycpu /target:exe /out:Q27-reset.exe /r:System.Management.dll Q27-reset.cs
           if ($LASTEXITCODE -ne 0) {
             throw "csc.exe failed with exit code $LASTEXITCODE"
           }
@@ -76,19 +76,19 @@ jobs:
         run: |
           $tag = "v1.0.${{ github.run_number }}"
           $sha = "${{ steps.hash.outputs.sha256 }}"
-          $notes = @"
-          Deterministic .NET Framework 4.8 build of ``Q27-reset.exe`` from ``Q27-reset.cs`` (zero runtime installation required on Windows 10/11).
-
-          ### SHA-256 Checksum
-          ``````
-          $sha  Q27-reset.exe
-          ``````
-
-          ### Verify Checksum & Provenance
-          - PowerShell: ``(Get-FileHash -Algorithm SHA256 .\Q27-reset.exe).Hash.ToLower()``
-          - Git Bash / Linux: ``sha256sum -c SHA256SUMS.txt``
-          - GitHub CLI provenance: ``gh attestation verify Q27-reset.exe --owner ${{ github.repository_owner }}``
-          "@
+          $notes = @(
+            'Built from `Q27-reset.cs` with .NET Framework 4.8 `csc.exe` (zero runtime installation required on Windows 10/11).',
+            '',
+            '### SHA-256 Checksum',
+            '```',
+            "$sha  Q27-reset.exe",
+            '```',
+            '',
+            '### Verify Checksum & Provenance',
+            '- PowerShell: `(Get-FileHash -Algorithm SHA256 .\Q27-reset.exe).Hash.ToLower()`',
+            '- Git Bash / Linux: `sha256sum -c SHA256SUMS.txt`',
+            '- GitHub CLI provenance: `gh attestation verify Q27-reset.exe --owner ${{ github.repository_owner }}`'
+          ) -join "`n"
           gh release create $tag `
             Q27-reset.exe `
             SHA256SUMS.txt `
