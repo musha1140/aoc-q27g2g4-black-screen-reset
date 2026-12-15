@@ -6,6 +6,12 @@ This is for an AOC monitor on DisplayPort that goes black and stays black after 
 
 Found and tested on an **AOC Q27G2G4**. An earlier version of the reset, which needs one press of the monitor's power button, was also used by the owner on an **AOC 24G2W1G4**. Other AOC models are untested: please try it and report back.
 
+## Official Monitor Links & References
+
+- **AOC Q27G2 / Q27G2U** (EDID `Q27G2G4`, Windows ID `MONITOR\AOC2702`): [Official AOC Product Page](https://www.aoc.com/uk/gaming/monitors/q27g2u_bk)
+- **AOC Q27G4ZR**: [Official AOC Product Page](https://www.aoc.com/uk/gaming/monitors/q27g4zr)
+  - Lab specs & reviews: [MonitorGarage — AOC Q27G4ZR](https://monitorgarage.com/en/monitor/aoc-q27g4zr/) | [DisplaysTested — AOC Q27G4ZR Review](https://displaystested.com/monitor-review/133-aoc-q27g4zr/)
+
 ## Is this your problem?
 
 All of these are true:
@@ -17,14 +23,14 @@ All of these are true:
 
 ## Download `Q27-reset.exe` (Windows executable)
 
-`Q27-reset.exe` is compiled from [`Q27-reset.cs`](Q27-reset.cs) using the built-in .NET Framework 4.8 `csc.exe` compiler (zero runtime installation required on Windows 10/11).
+`Q27-reset.exe` is compiled deterministically from [`Q27-reset.cs`](Q27-reset.cs) using Roslyn `csc.exe` targeting .NET Framework 4.8 (`-deterministic -optimize+ -debug-`, zero runtime installation required on Windows 10/11).
 
-1. Download **`Q27-reset.exe`** directly from the [Latest GitHub Release](../../releases/latest) (direct asset: [`Q27-reset.exe`](../../releases/latest/download/Q27-reset.exe), release [v1.0.3](../../releases/tag/v1.0.3)) along with `SHA256SUMS.txt` and `Q27-reset.exe.sha256`.
+1. Download **`Q27-reset.exe`** directly from the [Latest GitHub Release](../../releases/latest) (direct asset: [`Q27-reset.exe`](../../releases/latest/download/Q27-reset.exe), release [v1.0.6](../../releases/tag/v1.0.6)) along with `SHA256SUMS.txt` and `Q27-reset.exe.sha256`.
 2. Double-click **`Q27-reset.exe`** (the window stays open on exit when double-clicked with no arguments), or run it from PowerShell / Command Prompt (`Q27-reset.exe -Help` for all CLI options: `-Action Fix|Show|Button`, `-Match`, `-Help`).
 
 ### Verify SHA-256 Checksum & Build Provenance
 
-Compare your downloaded `Q27-reset.exe` against `SHA256SUMS.txt` / `Q27-reset.exe.sha256` from the [Latest Release](../../releases/latest) (for `v1.0.3`, SHA-256 is `1894461c7fda13b5720efd0435df5cabbd53fbbbb3319abaf81e749e80918a3c`):
+Compare your downloaded `Q27-reset.exe` against `SHA256SUMS.txt` / `Q27-reset.exe.sha256` from the [Latest Release](../../releases/latest) (for `v1.0.6`, SHA-256 is `547f18eb35b19d0d3a07b8e2a7b4473b2bb79827f41046a9a430102fa0bf8820`):
 
 - **PowerShell:**
   ```powershell
@@ -91,3 +97,30 @@ Honest numbers, from one monitor and one PC (NVIDIA RTX 5070, Windows 11):
 
 - **Hands-free reset:** brought the picture back **2 times out of 2** from a real hang at **59.95 Hz** (2026-12-10 and 2026-12-11). On 2026-12-11 (after Windows Update `KB5143579`, while at **143.91 Hz**), it failed **4 times out of 4**; switching to **143.91 Hz** with ACM already off immediately re-hung the monitor, and running the hands-free reset back at **59.95 Hz** brought the picture right back.
 - **Button reset:** worked 2 times out of 2 on 2026-11-11 and once more on 2026-11-16 at **59.95 Hz**. Failed 2 times out of 2 on 2026-12-11 at **143.91 Hz** with ACM enabled; picture returned on 2026-12-11 after disabling ACM, dropping back to **59.95 Hz**, and power-cycling.
+
+## Recommended Best-Output Settings for AOC Q27G4ZR
+
+If you are running an **AOC Q27G4ZR** (either standalone or alongside an AOC Q27G2G4), use these settings for the cleanest image, full refresh rate, and reliable VRR:
+
+- **Connection & Extra OSD:**
+  - Use **DisplayPort 1.4** (required for **2560x1440 @ 240 Hz native / 260 Hz OC** and **48–260 Hz VRR**; HDMI 2.0 caps at 144 Hz).
+  - **Input Select:** `DP` (avoid `Auto` so the monitor does not wander to an unused input).
+  - **DDC/CI:** `On`.
+- **OSD Game Setting:**
+  - **Gaming Mode:** `Off` / `Standard`
+  - **Adaptive-Sync:** `On`
+  - **Low Input Lag:** `On`
+  - **Overdrive:** `Faster` for 200–260 fps, or `Fast` for lower-FPS VRR (avoid `Fastest` to prevent inverse ghosting / overshoot).
+  - **Shadow Control:** `50`
+  - **MBR (Motion Blur Reduction):** `Off` (keeps VRR active and full brightness).
+- **OSD Color / Luminance:**
+  - **Eco Mode:** `Standard`
+  - **DCR (Dynamic Contrast):** `Off`
+  - **Contrast:** `50`
+  - **HDR:** `Off` in SDR desktop/gaming use
+  - **Color Space:** `sRGB` for accurate **Delta E < 1.5 / Gamma 2.2** desktop & gaming, or **Panel Native + Color Temp `Warm` + Gamma `1`** for full wide-gamut punch.
+- **Windows 11 & NVIDIA Control Panel:**
+  - **Resolution & Refresh Rate:** `2560 x 1440` (**PC** section, not Ultra HD/HD/SD) @ **240 Hz** (or **260 Hz** OC).
+  - **Color Depth & Dynamic Range:** **8 bpc**, **RGB**, **Full** output dynamic range.
+  - **G-SYNC:** Enable for **Full-screen** mode.
+  - **Windows Auto Color Management (ACM):** Keep **Off** when using the monitor's `sRGB` OSD mode or in multi-monitor setups alongside the `Q27G2G4`.
