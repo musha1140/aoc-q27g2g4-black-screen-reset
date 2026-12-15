@@ -1,0 +1,67 @@
+LATEST READ 12/15/26 11:17:43
+==== Q27 reset  2026-12-15  action=Fix  monitor=AOC2702 ====
+11:18:02     CHANGED since the last run: boot: 2026-12-13 19:06  ->  2026-12-15 11:05
+11:18:02  pc-state | windows=26300.10251 | graphics=NVIDIA GeForce RTX 5070 32.0.16.2147 | power-plan=Bitsum Highest Performance | last-update=KB5143579 2026-12-11 | boot=2026-12-15 11:05 | adv-color=SDR (8bpc, flags=0x45) | target-hz=59Hz <-- OS build, WDDM driver, update KB, and SDR bitmask -->
+11:18:02  displays Windows is driving now: [FORMAT: EDID#PnP_Bus_Hash&Port_UID#{Universal_Windows_Monitor_GUID} | Resolution at (Virtual_Desktop_X,Y)]
+11:18:02     [0] 24G2W1G4 | \\?\DISPLAY#AOC2402#5&1b81958f&0&UID4355#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7} | 1920x1080 at (2560,-207) | 144.00 Hz <-- DisplayPort 1.4 -->
+11:18:02     [1] Q27G2G4 | \\?\DISPLAY#AOC2702#5&1b81958f&0&UID4357#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7} | 2560x1440 at (2560,873) | 59.95 Hz  <-- DisplayPort 1.4 (TARGET BLACK-SCREEN MONITOR, STUCK AT ~60HZ) -->
+11:18:02     [2] ARZOPA-315 | \\?\DISPLAY#ARZ3201#5&1b81958f&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7} | 2560x1440 at (0,0) | 144.00 Hz <-- HDMI 2.1 -->
+11:18:02  the monitor says: input = DisplayPort (0x0F), power = on (0x01), vfreq = 60.00 Hz, hfreq = 66629 Hz <-- DDC/CI VESA VCP READOUT: SCALER IS AWAKE ON DP, PANEL STILL BLACK -->
+11:18:02  step 1 of 4: telling the monitor to sleep
+11:18:05     command sent; the monitor reports power = sleep (0x04) <-- DDC/CI STANDBY COMMAND (VCP 0xD6 = 0x04) -->
+11:18:05     monitor asleep, picture still being sent: 17 s left
+11:18:10     monitor asleep, picture still being sent: 12 s left
+11:18:15     monitor asleep, picture still being sent: 7 s left
+11:18:20     monitor asleep, picture still being sent: 2 s left
+11:18:22  step 2 of 4: the PC stops sending the picture
+11:18:23     OFF result code 0 (0 = done) <-- WINDOWS DETACHES DISPLAY OUTPUT FROM DESKTOP TOPOLOGY -->
+11:18:23     no picture being sent: 30 s left
+11:18:33     no picture being sent: 25 s left
+11:18:38     no picture being sent: 20 s left
+11:18:43     no picture being sent: 15 s left
+11:18:48     no picture being sent: 10 s left
+11:18:53     no picture being sent: 5 s left
+11:18:58  step 3 of 4: the PC sends the picture again
+11:18:58     ON (saved layout put back) result code 0 (0 = done) <-- WINDOWS RE-ATTACHES DISPLAY AND RESTORES SAVED COORDINATES -->
+11:18:58     picture being sent, monitor still asleep: 30 s left
+11:19:08     picture being sent, monitor still asleep: 25 s left
+11:19:13     picture being sent, monitor still asleep: 20 s left
+11:19:18     picture being sent, monitor still asleep: 15 s left
+11:19:23     picture being sent, monitor still asleep: 10 s left
+11:19:29     picture being sent, monitor still asleep: 5 s left
+11:19:34  step 4 of 4: telling the monitor to wake
+11:19:45     command sent; the monitor reports power = on (0x01) <-- DDC/CI WAKE COMMAND (VCP 0xD6 = 0x01) -->
+11:19:46  displays Windows is driving at the end:
+11:19:46     [0] 24G2W1G4 | \\?\DISPLAY#AOC2402#5&1b81958f&0&UID4355#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7} | 1920x1080 at (2560,-207) | 144.00 Hz <-- DisplayPort 1.4 -->
+11:19:46     [1] Q27G2G4 | \\?\DISPLAY#AOC2702#5&1b81958f&0&UID4357#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7} | 2560x1440 at (2560,873) | 59.95 Hz <-- DisplayPort 1.4 -->
+11:19:46     [2] ARZOPA-315 | \\?\DISPLAY#ARZ3201#5&1b81958f&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7} | 2560x1440 at (0,0) | 144.00 Hz <-- HDMI 2.1 -->
+11:19:46  Hands-free reset finished.
+Is the picture back on the monitor? Type Y or N, then Enter: n [SOFTWARE DDC/CI SLEEP/WAKE DID NOT CLEAR THE SCALER LOCK; PANEL STILL BLACK]
+11:24:10  RESULT (answer typed by the person at the PC): method = hands-free, picture back = NO
+Try the older reset now? It needs you to press the monitor power button. Type Y or N, then Enter: y [FALLING BACK TO PHYSICAL POWER-BUTTON CYCLE WHILE GPU SIGNAL IS DROPPED]
+----------------------------------------------------------
+The PC will stop sending the picture for 30 seconds.
+GET READY TO DO THIS AS SOON AS THE COUNTDOWN STARTS:
+1. Press the monitor power button OFF
+2. Count to three
+3. Press the monitor power button ON
+4. Hands off
+----------------------------------------------------------
+11:28:19     get ready: stopping picture in 4 s...
+11:28:20     get ready: stopping picture in 3 s...
+11:28:21     get ready: stopping picture in 2 s...
+11:28:22     get ready: stopping picture in 1 s...
+11:28:23  OFF result code 0 (0 = done) <-- WINDOWS DROPS DP SIGNAL SO MONITOR CAN COLD-BOOT SCALER WITHOUT ACTIVE LINK -->
+11:28:23     no picture being sent (button off, count to three, on): 30 s left [AT THE START OF THIS COUNT, YOU SHOULD SEE THE AOC LOGO, PROPER CONNECTION CHANNEL DISPLAYED IN BLUE TEXT ON BLACK SCREEN]
+11:28:28     no picture being sent (button off, count to three, on): 25 s left
+11:28:33     no picture being sent (button off, count to three, on): 20 s left
+11:28:38     no picture being sent (button off, count to three, on): 15 s left
+11:28:43     no picture being sent (button off, count to three, on): 10 s left
+11:28:48     no picture being sent (button off, count to three, on): 5 s left
+11:28:53  ON (saved layout put back) result code 0 (0 = done) <-- WINDOWS RE-ENABLES DP SIGNAL AFTER SCALER FINISHES COLD BOOT -->
+11:29:02  displays Windows is driving at the end:
+11:29:02     [0] 24G2W1G4 | \\?\DISPLAY#AOC2402#5&1b81958f&0&UID4355#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7} | 1920x1080 at (2560,-207) | 144.00 Hz <-- DisplayPort 1.4 -->
+11:29:02     [1] Q27G2G4 | \\?\DISPLAY#AOC2702#5&1b81958f&0&UID4357#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7} | 2560x1440 at (2560,873) | 59.95 Hz <-- DisplayPort 1.4 (PICTURE RESTORED) -->
+11:29:02     [2] ARZOPA-315 | \\?\DISPLAY#ARZ3201#5&1b81958f&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7} | 2560x1440 at (0,0) | 144.00 Hz <-- HDMI 2.1 -->
+Is the picture back on the monitor? Type Y or N, then Enter: y
+11:29:04  RESULT (answer typed by the person at the PC): method = button, picture back = YES [HARDWARE POWER CYCLE DURING SIGNAL DROP SUCCEEDED]
