@@ -5,6 +5,11 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'Q27-reset.cs'
+      - '.github/workflows/build-exe.yml'
+    tags:
+      - 'v*'
 
 permissions:
   contents: write
@@ -18,17 +23,48 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Compile Q27-reset.cs (.NET Framework 4.8 csc.exe)
+      - name: Compile Q27-reset.cs deterministically (Roslyn .NET Framework 4.8)
         shell: pwsh
         run: |
-          $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          if (-not (Test-Path $csc)) {
-            throw "csc.exe not found at $csc"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $csc = $null
+          if (Test-Path $vswhere) {
+            $csc = & $vswhere -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\Roslyn\csc.exe" | Select-Object -First 1
           }
-          & $csc /nologo /debug- /optimize+ /platform:anycpu /target:exe /out:Q27-reset.exe /r:System.Management.dll Q27-reset.cs
+          if (-not $csc -or -not (Test-Path $csc)) {
+            throw "Roslyn csc.exe not found via vswhere"
+          }
+          Write-Host "Using Roslyn compiler: $csc"
+          $fxDir = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319"
+          $commonArgs = @(
+            "/nologo",
+            "/deterministic",
+            "/optimize+",
+            "/debug-",
+            "/platform:anycpu",
+            "/target:exe",
+            "/lib:$fxDir",
+            "/r:System.Management.dll"
+          )
+
+          & $csc @commonArgs /out:Q27-reset.exe Q27-reset.cs
           if ($LASTEXITCODE -ne 0) {
-            throw "csc.exe failed with exit code $LASTEXITCODE"
+            throw "First Roslyn compilation failed with exit code $LASTEXITCODE"
           }
+
+          & $csc @commonArgs /out:Q27-reset.verify.exe Q27-reset.cs
+          if ($LASTEXITCODE -ne 0) {
+            throw "Second Roslyn compilation failed with exit code $LASTEXITCODE"
+          }
+
+          $hash1 = (Get-FileHash -Algorithm SHA256 -Path Q27-reset.exe).Hash.ToLowerInvariant()
+          $hash2 = (Get-FileHash -Algorithm SHA256 -Path Q27-reset.verify.exe).Hash.ToLowerInvariant()
+          Remove-Item -Force Q27-reset.verify.exe
+
+          if ($hash1 -ne $hash2) {
+            throw "Deterministic build check failed: $hash1 != $hash2"
+          }
+          Write-Host "Deterministic build verified (bit-for-bit identical): $hash1"
 
       - name: Smoke-test Q27-reset.exe -Help
         shell: pwsh
@@ -74,10 +110,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = "v1.0.${{ github.run_number }}"
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "v1.0.${{ github.run_number }}" }
           $sha = "${{ steps.hash.outputs.sha256 }}"
           $notes = @(
-            'Built from `Q27-reset.cs` with .NET Framework 4.8 `csc.exe` (zero runtime installation required on Windows 10/11).',
+            'Built deterministically from `Q27-reset.cs` with Roslyn `csc.exe` targeting .NET Framework 4.8 (`-deterministic -optimize+ -debug-`, zero runtime installation required on Windows 10/11).',
             '',
             '### SHA-256 Checksum',
             '```',
